@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Markdown Reader</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" />
+  <style>
+    :root {
+      --bg: #f6f8fa;
+      --surface: #ffffff;
+      --text: #1f2328;
+      --muted: #656d76;
+      --border: #d0d7de;
+      --accent: #0969da;
+      --accent-hover: #0550ae;
+      --drop-bg: #ddf4ff;
+      --drop-border: #54aeff;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --border: #30363d;
+      --accent: #4493f8;
+      --accent-hover: #79c0ff;
+      --drop-bg: #132f52;
+      --drop-border: #388bfd;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.75rem 1.25rem;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .brand {
+      font-weight: 600;
+      font-size: 1rem;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    button,
+    label.file-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 0.45rem 0.85rem;
+      border-radius: 6px;
+      font-size: 0.875rem;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    button:hover,
+    label.file-btn:hover {
+      border-color: var(--accent);
+    }
+
+    label.file-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .filename {
+      color: var(--muted);
+      font-size: 0.875rem;
+      max-width: 280px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .filename.dirty::after {
+      content: " •";
+      color: var(--accent);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.active-mode {
+      background: var(--drop-bg);
+      border-color: var(--drop-border);
+      color: var(--accent);
+    }
+
+    .view-modes {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .view-modes button {
+      border: none;
+      border-radius: 0;
+      border-right: 1px solid var(--border);
+      padding: 0.45rem 0.65rem;
+    }
+
+    .view-modes button:last-child {
+      border-right: none;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      min-height: calc(100vh - 53px);
+      position: relative;
+      transition: grid-template-columns 0.2s ease;
+    }
+
+    main.sidebar-collapsed {
+      grid-template-columns: 0 1fr;
+    }
+
+    .sidebar-expand-btn {
+      position: absolute;
+      left: 0;
+      top: 0.75rem;
+      z-index: 8;
+      width: 28px;
+      height: 32px;
+      padding: 0;
+      border-radius: 0 6px 6px 0;
+      border: 1px solid var(--border);
+      border-left: none;
+      background: var(--surface);
+      color: var(--muted);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      line-height: 1;
+    }
+
+    main.sidebar-collapsed .sidebar-expand-btn {
+      display: inline-flex;
+    }
+
+    @media (max-width: 768px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+
+      main.sidebar-collapsed {
+        grid-template-columns: 1fr;
+      }
+
+      aside {
+        display: none;
+      }
+
+      aside.open {
+        display: block;
+        position: fixed;
+        inset: 53px 0 0 0;
+        z-index: 9;
+        background: var(--surface);
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        max-height: 50vh;
+        width: 100%;
+      }
+
+      .sidebar-expand-btn {
+        display: none !important;
+      }
+    }
+
+    aside {
+      border-right: 1px solid var(--border);
+      background: var(--surface);
+      padding: 0.75rem;
+      overflow-x: hidden;
+      overflow-y: auto;
+      min-width: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    main.sidebar-collapsed aside {
+      opacity: 0;
+      pointer-events: none;
+      padding: 0;
+      border-right: none;
+    }
+
+    .sidebar-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.75rem;
+      padding: 0 0.25rem;
+    }
+
+    .sidebar-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .sidebar-collapse-btn {
+      padding: 0.2rem 0.45rem;
+      font-size: 0.75rem;
+      color: var(--muted);
+      border: none;
+      background: transparent;
+    }
+
+    .sidebar-collapse-btn:hover {
+      color: var(--accent);
+      border-color: transparent;
+    }
+
+    .sidebar-section + .sidebar-section {
+      margin-top: 0.5rem;
+      padding-top: 0.5rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .section-toggle {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      width: 100%;
+      padding: 0.35rem 0.25rem;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+      text-align: left;
+      border-radius: 6px;
+    }
+
+    .section-toggle:hover {
+      background: var(--bg);
+      border-color: transparent;
+    }
+
+    .section-toggle .chevron {
+      flex-shrink: 0;
+      width: 0.75rem;
+      color: var(--muted);
+      transition: transform 0.15s ease;
+    }
+
+    .section-toggle .chevron::before {
+      content: "▾";
+      display: block;
+      font-size: 0.7rem;
+      line-height: 1;
+    }
+
+    .sidebar-section.collapsed .section-toggle .chevron {
+      transform: rotate(-90deg);
+    }
+
+    .section-toggle .section-title {
+      flex: 1;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .section-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.15rem;
+    }
+
+    .section-actions .section-toggle {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .section-body {
+      overflow: hidden;
+      max-height: 2000px;
+      transition: max-height 0.2s ease, opacity 0.15s ease;
+      opacity: 1;
+      padding: 0.25rem 0 0.5rem;
+    }
+
+    .sidebar-section.collapsed .section-body {
+      max-height: 0;
+      opacity: 0;
+      padding: 0;
+      pointer-events: none;
+    }
+
+    .clear-btn {
+      padding: 0.2rem 0.45rem;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    #history:empty::before {
+      content: "No recent files";
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+
+    .history-item {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      margin-bottom: 0.15rem;
+    }
+
+    .history-item button.history-open {
+      flex: 1;
+      min-width: 0;
+      text-align: left;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      padding: 0.4rem 0.5rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.875rem;
+    }
+
+    .history-item button.history-open:hover {
+      background: var(--bg);
+      border-color: var(--border);
+    }
+
+    .history-item.active button.history-open {
+      background: var(--drop-bg);
+      border-color: var(--drop-border);
+      color: var(--accent);
+    }
+
+    .history-name {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .history-time {
+      display: block;
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 0.1rem;
+    }
+
+    .history-item button.history-remove {
+      flex-shrink: 0;
+      padding: 0.25rem 0.4rem;
+      font-size: 0.75rem;
+      color: var(--muted);
+      border: none;
+      background: transparent;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+
+    .history-item:hover button.history-remove,
+    .history-item:focus-within button.history-remove {
+      opacity: 1;
+    }
+
+    .history-item button.history-remove:hover {
+      color: #cf222e;
+    }
+
+    #toc:empty::before {
+      content: "Open a file to see headings";
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+
+    #toc a {
+      display: block;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.875rem;
+      padding: 0.25rem 0;
+      line-height: 1.4;
+    }
+
+    #toc a:hover {
+      color: var(--accent);
+    }
+
+    #toc .toc-h3 { padding-left: 0.75rem; }
+    #toc .toc-h4 { padding-left: 1.5rem; }
+
+    .content-wrap {
+      padding: 1rem;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-height: calc(100vh - 53px);
+    }
+
+    #document-panel {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      gap: 1rem;
+    }
+
+    #document-panel.visible {
+      display: grid;
+      grid-template-columns: 1fr;
+      max-width: 900px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    #document-panel[data-view="split"] {
+      grid-template-columns: 1fr 1fr;
+      max-width: none;
+    }
+
+    @media (max-width: 900px) {
+      #document-panel[data-view="split"] {
+        grid-template-columns: 1fr;
+      }
+
+      #document-panel[data-view="split"] #editor,
+      #document-panel[data-view="split"] #preview {
+        min-height: 40vh;
+      }
+    }
+
+    #document-panel[data-view="edit"] #preview-pane {
+      display: none;
+    }
+
+    #document-panel[data-view="view"] #editor-pane {
+      display: none;
+    }
+
+    #editor-pane,
+    #preview-pane {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #editor {
+      flex: 1;
+      width: 100%;
+      min-height: calc(100vh - 120px);
+      resize: none;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 0.875rem;
+      line-height: 1.55;
+      background: var(--surface);
+      color: var(--text);
+      tab-size: 2;
+    }
+
+    #editor:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--drop-bg);
+    }
+
+    #preview-pane {
+      overflow: auto;
+    }
+
+    #drop-zone {
+      max-width: 720px;
+      margin: 4rem auto;
+      padding: 3rem 2rem;
+      text-align: center;
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    #drop-zone.dragover {
+      border-color: var(--drop-border);
+      background: var(--drop-bg);
+    }
+
+    #drop-zone h1 {
+      margin: 0 0 0.5rem;
+      font-size: 1.5rem;
+    }
+
+    #drop-zone p {
+      margin: 0 0 1.25rem;
+      color: var(--muted);
+    }
+
+    #preview {
+      display: block;
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 2rem 2.5rem;
+      line-height: 1.6;
+    }
+
+    #document-panel[data-view="split"] #preview,
+    #document-panel[data-view="split"] #editor {
+      min-height: calc(100vh - 120px);
+    }
+
+    #preview h1,
+    #preview h2,
+    #preview h3,
+    #preview h4 {
+      margin-top: 1.5em;
+      margin-bottom: 0.5em;
+      line-height: 1.25;
+      scroll-margin-top: 70px;
+    }
+
+    #preview h1 { font-size: 2em; border-bottom: 1px solid var(--border); padding-bottom: 0.3em; }
+    #preview h2 { font-size: 1.5em; border-bottom: 1px solid var(--border); padding-bottom: 0.3em; }
+    #preview p { margin: 0 0 1em; }
+    #preview ul, #preview ol { margin: 0 0 1em; padding-left: 2em; }
+    #preview blockquote {
+      margin: 0 0 1em;
+      padding: 0 1em;
+      color: var(--muted);
+      border-left: 4px solid var(--border);
+    }
+    #preview code {
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 0.875em;
+      background: var(--bg);
+      padding: 0.15em 0.35em;
+      border-radius: 4px;
+    }
+    #preview pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      overflow-x: auto;
+      margin: 0 0 1em;
+    }
+    #preview pre code {
+      background: none;
+      padding: 0;
+    }
+    #preview table {
+      border-collapse: collapse;
+      width: 100%;
+      margin: 0 0 1em;
+    }
+    #preview th,
+    #preview td {
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.75rem;
+    }
+    #preview th {
+      background: var(--bg);
+    }
+    #preview img {
+      max-width: 100%;
+    }
+    #preview a {
+      color: var(--accent);
+    }
+    #preview a:hover {
+      color: var(--accent-hover);
+    }
+    #preview hr {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 1.5em 0;
+    }
+
+    [data-theme="dark"] .hljs {
+      background: var(--bg) !important;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">Markdown Reader</div>
+    <div class="actions">
+      <span class="filename" id="filename" title="No file loaded">No file loaded</span>
+      <div class="view-modes" id="view-modes" hidden>
+        <button type="button" data-view="view" class="active-mode" title="Preview only">View</button>
+        <button type="button" data-view="edit" title="Edit markdown">Edit</button>
+        <button type="button" data-view="split" title="Edit and preview side by side">Split</button>
+      </div>
+      <button type="button" id="save-btn" disabled title="Save file">Save</button>
+      <label class="file-btn" id="open-file-btn">
+        Open .md
+        <input type="file" id="file-input" accept=".md,.markdown,text/markdown,text/plain" />
+      </label>
+      <button type="button" id="toggle-sidebar" aria-label="Toggle sidebar">Sidebar</button>
+      <button type="button" id="theme-toggle" aria-label="Toggle theme">Theme</button>
+    </div>
+  </header>
+
+  <main id="layout">
+    <aside id="sidebar">
+      <div class="sidebar-top">
+        <span class="sidebar-label">Panel</span>
+        <button type="button" class="sidebar-collapse-btn" id="sidebar-collapse" title="Collapse sidebar" aria-label="Collapse sidebar">‹</button>
+      </div>
+
+      <div class="sidebar-section" id="section-recent" data-section="recent">
+        <div class="section-actions">
+          <button type="button" class="section-toggle" aria-expanded="true" data-toggle-section="recent">
+            <span class="chevron" aria-hidden="true"></span>
+            <span class="section-title">Recent</span>
+          </button>
+          <button type="button" class="clear-btn" id="clear-history" title="Clear all cached files">Clear</button>
+        </div>
+        <div class="section-body">
+          <div id="history"></div>
+        </div>
+      </div>
+
+      <div class="sidebar-section" id="section-contents" data-section="contents">
+        <button type="button" class="section-toggle" aria-expanded="true" data-toggle-section="contents">
+          <span class="chevron" aria-hidden="true"></span>
+          <span class="section-title">Contents</span>
+        </button>
+        <div class="section-body">
+          <nav id="toc"></nav>
+        </div>
+      </div>
+    </aside>
+
+    <button type="button" class="sidebar-expand-btn" id="sidebar-expand" title="Expand sidebar" aria-label="Expand sidebar">›</button>
+
+    <div class="content-wrap">
+      <div id="drop-zone">
+        <h1>Read Markdown in your browser</h1>
+        <p>Drop a <code>.md</code> file here, or click below to choose one.</p>
+        <label class="file-btn">
+          Choose file
+          <input type="file" id="file-input-drop" accept=".md,.markdown,text/markdown,text/plain" />
+        </label>
+      </div>
+      <div id="document-panel" data-view="view">
+        <div id="editor-pane">
+          <textarea id="editor" spellcheck="false" placeholder="Write markdown here…"></textarea>
+        </div>
+        <div id="preview-pane">
+          <article id="preview" class="markdown-body"></article>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script>
+    const fileInput = document.getElementById("file-input");
+    const fileInputDrop = document.getElementById("file-input-drop");
+    const dropZone = document.getElementById("drop-zone");
+    const documentPanel = document.getElementById("document-panel");
+    const preview = document.getElementById("preview");
+    const editor = document.getElementById("editor");
+    const filenameEl = document.getElementById("filename");
+    const viewModesEl = document.getElementById("view-modes");
+    const saveBtn = document.getElementById("save-btn");
+    const openFileBtn = document.getElementById("open-file-btn");
+    const tocEl = document.getElementById("toc");
+    const historyEl = document.getElementById("history");
+    const clearHistoryBtn = document.getElementById("clear-history");
+    const layout = document.getElementById("layout");
+    const sidebar = document.getElementById("sidebar");
+    const sidebarCollapseBtn = document.getElementById("sidebar-collapse");
+    const sidebarExpandBtn = document.getElementById("sidebar-expand");
+    const sectionRecent = document.getElementById("section-recent");
+    const sectionContents = document.getElementById("section-contents");
+    const themeToggle = document.getElementById("theme-toggle");
+    const toggleSidebar = document.getElementById("toggle-sidebar");
+
+    const SIDEBAR_COLLAPSED_KEY = "md-reader-sidebar-collapsed";
+    const SECTION_STATE_KEY = "md-reader-section-state";
+    const VIEW_MODE_KEY = "md-reader-view-mode";
+
+    const DB_NAME = "md-reader-cache";
+    const DB_VERSION = 1;
+    const STORE_NAME = "files";
+    const MAX_HISTORY = 30;
+    const LAST_ACTIVE_KEY = "md-reader-last-active";
+
+    let currentFileId = null;
+    let currentFileName = null;
+    let savedContent = "";
+    let isDirty = false;
+    let fileHandle = null;
+    let skipEditorSync = false;
+    let cacheSaveTimer = null;
+    let dbPromise = null;
+
+    function debounce(fn, delay) {
+      let timer;
+      return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), delay);
+      };
+    }
+
+    function setDirty(dirty) {
+      isDirty = dirty;
+      filenameEl.classList.toggle("dirty", dirty);
+      saveBtn.disabled = !currentFileId;
+    }
+
+    function confirmDiscardChanges() {
+      if (!isDirty) return true;
+      return confirm("You have unsaved changes. Discard them?");
+    }
+
+    function resetDocumentUI() {
+      currentFileId = null;
+      currentFileName = null;
+      savedContent = "";
+      fileHandle = null;
+      setDirty(false);
+      editor.value = "";
+      preview.innerHTML = "";
+      tocEl.innerHTML = "";
+      documentPanel.classList.remove("visible");
+      viewModesEl.hidden = true;
+      dropZone.style.display = "block";
+      filenameEl.textContent = "No file loaded";
+      filenameEl.title = "No file loaded";
+    }
+
+    function setViewMode(mode) {
+      documentPanel.dataset.view = mode;
+      localStorage.setItem(VIEW_MODE_KEY, mode);
+      viewModesEl.querySelectorAll("[data-view]").forEach((btn) => {
+        btn.classList.toggle("active-mode", btn.dataset.view === mode);
+      });
+    }
+
+    function updatePreviewFromEditor() {
+      const text = editor.value;
+      preview.innerHTML = marked.parse(text);
+      preview.querySelectorAll("pre code").forEach((block) => hljs.highlightElement(block));
+      buildToc(preview);
+    }
+
+    const scheduleCacheSave = debounce(async () => {
+      if (!currentFileId || !currentFileName) return;
+      const content = editor.value;
+      await dbRequest(STORE_NAME, "readwrite", (store) =>
+        store.put({
+          id: currentFileId,
+          name: currentFileName,
+          content,
+          lastOpened: Date.now(),
+          lastModified: Date.now(),
+        })
+      );
+      await renderHistoryList();
+    }, 500);
+
+    function onEditorInput() {
+      if (skipEditorSync) return;
+      updatePreviewFromEditor();
+      setDirty(editor.value !== savedContent);
+      scheduleCacheSave();
+    }
+
+    async function saveDocument() {
+      if (!currentFileId || !currentFileName) return;
+
+      const content = editor.value;
+      savedContent = content;
+      setDirty(false);
+
+      await dbRequest(STORE_NAME, "readwrite", (store) =>
+        store.put({
+          id: currentFileId,
+          name: currentFileName,
+          content,
+          lastOpened: Date.now(),
+          lastModified: Date.now(),
+        })
+      );
+      await renderHistoryList();
+
+      if (fileHandle && window.showSaveFilePicker) {
+        try {
+          const writable = await fileHandle.createWritable();
+          await writable.write(content);
+          await writable.close();
+          return;
+        } catch (err) {
+          if (err.name === "AbortError") return;
+        }
+      }
+
+      if (window.showSaveFilePicker) {
+        try {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: currentFileName,
+            types: [
+              {
+                description: "Markdown",
+                accept: { "text/markdown": [".md", ".markdown"] },
+              },
+            ],
+          });
+          const writable = await handle.createWritable();
+          await writable.write(content);
+          await writable.close();
+          fileHandle = handle;
+          return;
+        } catch (err) {
+          if (err.name === "AbortError") return;
+        }
+      }
+
+      const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = currentFileName;
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function isMobile() {
+      return window.matchMedia("(max-width: 768px)").matches;
+    }
+
+    function getSectionState() {
+      try {
+        return JSON.parse(localStorage.getItem(SECTION_STATE_KEY)) || { recent: false, contents: false };
+      } catch {
+        return { recent: false, contents: false };
+      }
+    }
+
+    function saveSectionState(state) {
+      localStorage.setItem(SECTION_STATE_KEY, JSON.stringify(state));
+    }
+
+    function setSectionCollapsed(sectionEl, collapsed) {
+      const sectionName = sectionEl.dataset.section;
+      const toggle = sectionEl.querySelector(".section-toggle");
+      sectionEl.classList.toggle("collapsed", collapsed);
+      if (toggle) toggle.setAttribute("aria-expanded", String(!collapsed));
+
+      const state = getSectionState();
+      state[sectionName] = collapsed;
+      saveSectionState(state);
+    }
+
+    function setSidebarCollapsed(collapsed) {
+      layout.classList.toggle("sidebar-collapsed", collapsed);
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? "1" : "0");
+    }
+
+    function toggleSidebarPanel() {
+      if (isMobile()) {
+        sidebar.classList.toggle("open");
+        return;
+      }
+      setSidebarCollapsed(!layout.classList.contains("sidebar-collapsed"));
+    }
+
+    function initCollapsibleUI() {
+      const sidebarCollapsed = localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+      if (sidebarCollapsed && !isMobile()) {
+        setSidebarCollapsed(true);
+      }
+
+      const sectionState = getSectionState();
+      setSectionCollapsed(sectionRecent, !!sectionState.recent);
+      setSectionCollapsed(sectionContents, !!sectionState.contents);
+
+      document.querySelectorAll("[data-toggle-section]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sectionEl = btn.closest(".sidebar-section");
+          setSectionCollapsed(sectionEl, !sectionEl.classList.contains("collapsed"));
+        });
+      });
+
+      sidebarCollapseBtn.addEventListener("click", () => setSidebarCollapsed(true));
+      sidebarExpandBtn.addEventListener("click", () => setSidebarCollapsed(false));
+      toggleSidebar.addEventListener("click", toggleSidebarPanel);
+
+      window.addEventListener("resize", () => {
+        if (isMobile()) {
+          layout.classList.remove("sidebar-collapsed");
+        } else {
+          sidebar.classList.remove("open");
+          const collapsed = localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+          setSidebarCollapsed(collapsed);
+        }
+      });
+    }
+
+    function openDB() {
+      if (!dbPromise) {
+        dbPromise = new Promise((resolve, reject) => {
+          const request = indexedDB.open(DB_NAME, DB_VERSION);
+          request.onupgradeneeded = (event) => {
+            const db = event.target.result;
+            if (!db.objectStoreNames.contains(STORE_NAME)) {
+              const store = db.createObjectStore(STORE_NAME, { keyPath: "id" });
+              store.createIndex("lastOpened", "lastOpened", { unique: false });
+            }
+          };
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      }
+      return dbPromise;
+    }
+
+    function dbRequest(storeName, mode, fn) {
+      return openDB().then(
+        (db) =>
+          new Promise((resolve, reject) => {
+            const tx = db.transaction(storeName, mode);
+            const store = tx.objectStore(storeName);
+            const request = fn(store);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          })
+      );
+    }
+
+    function makeFileId(name, lastModified) {
+      return `${name}::${lastModified || 0}`;
+    }
+
+    function escapeHtml(text) {
+      return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatRelativeTime(timestamp) {
+      const diff = Date.now() - timestamp;
+      const minutes = Math.floor(diff / 60000);
+      if (minutes < 1) return "Just now";
+      if (minutes < 60) return `${minutes}m ago`;
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24) return `${hours}h ago`;
+      const days = Math.floor(hours / 24);
+      if (days < 7) return `${days}d ago`;
+      return new Date(timestamp).toLocaleDateString();
+    }
+
+    async function saveToHistory(entry) {
+      await dbRequest(STORE_NAME, "readwrite", (store) => store.put(entry));
+
+      const all = await getHistory();
+      if (all.length > MAX_HISTORY) {
+        const toRemove = all.slice(MAX_HISTORY);
+        await Promise.all(toRemove.map((item) => removeFromHistory(item.id, false)));
+      }
+
+      await renderHistoryList();
+    }
+
+    async function getHistory() {
+      const items = await dbRequest(STORE_NAME, "readonly", (store) => store.getAll());
+      return items.sort((a, b) => b.lastOpened - a.lastOpened);
+    }
+
+    async function getCachedFile(id) {
+      return dbRequest(STORE_NAME, "readonly", (store) => store.get(id));
+    }
+
+    async function removeFromHistory(id, rerender = true) {
+      await dbRequest(STORE_NAME, "readwrite", (store) => store.delete(id));
+      if (localStorage.getItem(LAST_ACTIVE_KEY) === id) {
+        localStorage.removeItem(LAST_ACTIVE_KEY);
+      }
+      if (currentFileId === id) {
+        resetDocumentUI();
+      }
+      if (rerender) await renderHistoryList();
+    }
+
+    async function clearHistory() {
+      if (!historyEl.children.length) return;
+      if (!confirm("Clear all cached files from browser storage?")) return;
+
+      await dbRequest(STORE_NAME, "readwrite", (store) => store.clear());
+      localStorage.removeItem(LAST_ACTIVE_KEY);
+      resetDocumentUI();
+      await renderHistoryList();
+    }
+
+    async function renderHistoryList() {
+      const items = await getHistory();
+      historyEl.innerHTML = "";
+
+      items.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "history-item" + (item.id === currentFileId ? " active" : "");
+
+        const openBtn = document.createElement("button");
+        openBtn.type = "button";
+        openBtn.className = "history-open";
+        openBtn.title = item.name;
+        openBtn.innerHTML = `<span class="history-name">${escapeHtml(item.name)}</span><span class="history-time">${formatRelativeTime(item.lastOpened)}</span>`;
+        openBtn.addEventListener("click", () => openCachedFile(item.id));
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "history-remove";
+        removeBtn.textContent = "×";
+        removeBtn.title = "Remove from cache";
+        removeBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          removeFromHistory(item.id);
+        });
+
+        row.appendChild(openBtn);
+        row.appendChild(removeBtn);
+        historyEl.appendChild(row);
+      });
+    }
+
+    async function openCachedFile(id) {
+      if (!confirmDiscardChanges()) return;
+
+      const item = await getCachedFile(id);
+      if (!item) {
+        await removeFromHistory(id);
+        return;
+      }
+      fileHandle = null;
+      await loadDocument(item.content, item.name, {
+        id,
+        skipCache: true,
+      });
+    }
+
+    marked.setOptions({
+      gfm: true,
+      breaks: false,
+      highlight(code, lang) {
+        if (lang && hljs.getLanguage(lang)) {
+          return hljs.highlight(code, { language: lang }).value;
+        }
+        return hljs.highlightAuto(code).value;
+      },
+    });
+
+    function slugify(text) {
+      return text
+        .toLowerCase()
+        .trim()
+        .replace(/[^\w\s-]/g, "")
+        .replace(/\s+/g, "-");
+    }
+
+    function buildToc(container) {
+      tocEl.innerHTML = "";
+      const headings = container.querySelectorAll("h1, h2, h3, h4");
+
+      headings.forEach((heading) => {
+        const id = slugify(heading.textContent) || `heading-${Math.random().toString(36).slice(2, 8)}`;
+        heading.id = id;
+
+        const link = document.createElement("a");
+        link.href = `#${id}`;
+        link.textContent = heading.textContent;
+        link.className = `toc-${heading.tagName.toLowerCase()}`;
+        link.addEventListener("click", (e) => {
+          e.preventDefault();
+          heading.scrollIntoView({ behavior: "smooth", block: "start" });
+          history.replaceState(null, "", `#${id}`);
+        });
+
+        tocEl.appendChild(link);
+      });
+    }
+
+    async function loadDocument(text, name, options = {}) {
+      const { id, lastModified, skipCache = false, handle = null } = options;
+      const fileId = id || makeFileId(name, lastModified);
+
+      skipEditorSync = true;
+      editor.value = text;
+      skipEditorSync = false;
+      savedContent = text;
+      setDirty(false);
+
+      updatePreviewFromEditor();
+
+      dropZone.style.display = "none";
+      documentPanel.classList.add("visible");
+      viewModesEl.hidden = false;
+      currentFileName = name;
+      currentFileId = fileId;
+      fileHandle = handle;
+      filenameEl.textContent = name;
+      filenameEl.title = name;
+
+      if (!skipCache) {
+        await saveToHistory({
+          id: fileId,
+          name,
+          content: text,
+          lastOpened: Date.now(),
+          lastModified: lastModified || Date.now(),
+        });
+        localStorage.setItem(LAST_ACTIVE_KEY, fileId);
+      } else {
+        const existing = await getCachedFile(fileId);
+        if (existing) {
+          existing.content = text;
+          existing.lastOpened = Date.now();
+          await dbRequest(STORE_NAME, "readwrite", (store) => store.put(existing));
+        }
+        localStorage.setItem(LAST_ACTIVE_KEY, fileId);
+        await renderHistoryList();
+      }
+    }
+
+    async function openFileWithPicker() {
+      if (!confirmDiscardChanges()) return;
+
+      if (window.showOpenFilePicker) {
+        try {
+          const [handle] = await window.showOpenFilePicker({
+            types: [
+              {
+                description: "Markdown",
+                accept: { "text/markdown": [".md", ".markdown"], "text/plain": [".txt"] },
+              },
+            ],
+            multiple: false,
+          });
+          const file = await handle.getFile();
+          const text = await file.text();
+          await loadDocument(text, file.name, {
+            id: makeFileId(file.name, file.lastModified),
+            lastModified: file.lastModified,
+            handle,
+          });
+          return;
+        } catch (err) {
+          if (err.name === "AbortError") return;
+        }
+      }
+
+      fileInput.click();
+    }
+
+    function readFile(file) {
+      if (!file) return;
+      if (!confirmDiscardChanges()) {
+        fileInput.value = "";
+        fileInputDrop.value = "";
+        return;
+      }
+
+      fileHandle = null;
+      const reader = new FileReader();
+      reader.onload = (e) =>
+        loadDocument(e.target.result, file.name, {
+          id: makeFileId(file.name, file.lastModified),
+          lastModified: file.lastModified,
+        });
+      reader.readAsText(file);
+    }
+
+    function handleFiles(files) {
+      const file = files[0];
+      if (!file) return;
+      readFile(file);
+    }
+
+    fileInput.addEventListener("change", (e) => handleFiles(e.target.files));
+    fileInputDrop.addEventListener("change", (e) => handleFiles(e.target.files));
+
+    openFileBtn.addEventListener("click", (e) => {
+      if (window.showOpenFilePicker) {
+        e.preventDefault();
+        openFileWithPicker();
+      }
+    });
+
+    editor.addEventListener("input", onEditorInput);
+
+    viewModesEl.querySelectorAll("[data-view]").forEach((btn) => {
+      btn.addEventListener("click", () => setViewMode(btn.dataset.view));
+    });
+
+    saveBtn.addEventListener("click", saveDocument);
+
+    window.addEventListener("beforeunload", (e) => {
+      if (isDirty) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "s") {
+        e.preventDefault();
+        if (currentFileId) saveDocument();
+      }
+    });
+
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+
+    dropZone.addEventListener("dragleave", () => {
+      dropZone.classList.remove("dragover");
+    });
+
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      handleFiles(e.dataTransfer.files);
+    });
+
+    themeToggle.addEventListener("click", () => {
+      const isDark = document.body.dataset.theme === "dark";
+      document.body.dataset.theme = isDark ? "light" : "dark";
+      localStorage.setItem("md-reader-theme", document.body.dataset.theme);
+    });
+
+    clearHistoryBtn.addEventListener("click", clearHistory);
+
+    const savedTheme = localStorage.getItem("md-reader-theme");
+    if (savedTheme === "dark") {
+      document.body.dataset.theme = "dark";
+    }
+
+    initCollapsibleUI();
+
+    const savedViewMode = localStorage.getItem(VIEW_MODE_KEY);
+    if (savedViewMode && ["view", "edit", "split"].includes(savedViewMode)) {
+      setViewMode(savedViewMode);
+    }
+
+    async function init() {
+      await renderHistoryList();
+
+      const params = new URLSearchParams(window.location.search);
+      const samplePath = params.get("file");
+
+      if (samplePath) {
+        try {
+          const res = await fetch(samplePath);
+          if (!res.ok) throw new Error("Failed to load file");
+          const text = await res.text();
+          const name = samplePath.split("/").pop();
+          await loadDocument(text, name, {
+            id: makeFileId(`url:${samplePath}`, 0),
+            lastModified: 0,
+          });
+          return;
+        } catch {
+          /* fall through to restore last active */
+        }
+      }
+
+      const lastActiveId = localStorage.getItem(LAST_ACTIVE_KEY);
+      if (lastActiveId) {
+        const cached = await getCachedFile(lastActiveId);
+        if (cached) {
+          await loadDocument(cached.content, cached.name, {
+            id: lastActiveId,
+            skipCache: true,
+          });
+        }
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
